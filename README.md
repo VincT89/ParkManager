@@ -43,8 +43,10 @@ Per aggiungere a una gestione un account già esistente, usare la stessa email e
 
 ### Ruoli e registro attività
 
-- **Amministratore** (`admin`): operatività, configurazione dei parcheggi, categorie e tariffe, piattaforme, associazioni delle categorie, utenti e registro attività della gestione.
+- **Amministratore** (`admin`): operatività, Analisi, configurazione dei parcheggi, categorie e tariffe, piattaforme, associazioni delle categorie, utenti e registro attività della gestione.
 - **Operatore** (`staff`): prenotazioni e operazioni quotidiane, calendario e consultazione dei dati consentiti del parcheggio attivo.
+
+La pagina **Analisi** è riservata agli amministratori della gestione selezionata. Per gli operatori la voce è nascosta nel menu su desktop e smartphone e l’accesso diretto restituisce `403`, anche usando i filtri mensili. Il permesso segue il ruolo della gestione corrente, anche per utenti con ruoli diversi in più gestioni.
 
 La registrazione pubblica degli utenti del gestionale è disabilitata. Gli accessi si assegnano da **Utenti**; la rimozione riguarda la sola gestione corrente. Non è possibile rimuovere o declassare l'ultimo amministratore di una gestione.
 

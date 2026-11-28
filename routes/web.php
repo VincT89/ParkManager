@@ -50,7 +50,9 @@ Route::middleware(['auth', 'verified', 'parking.context'])->group(function () {
         ->name('admin.account.password.update');
 
     // Report
-    Route::get('/analytics', [AnalyticsController::class, 'index'])->name('analytics');
+    Route::get('/analytics', [AnalyticsController::class, 'index'])
+        ->middleware('can:view-analytics')
+        ->name('analytics');
 
     // Analytics 
     Route::get('/alerts', [AlertController::class, 'index'])->name('alerts');

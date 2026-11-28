@@ -59,6 +59,8 @@ class AppServiceProvider extends ServiceProvider
             return $user->isAdmin();
         });
 
+        Gate::define('view-analytics', fn (User $user) => $user->isAdmin());
+
         \Illuminate\Support\Facades\View::composer(['booking.*', 'layouts.public'], function ($view) {
             $context = app(\App\Tenancy\ParkingContext::class);
             $view->with('bookingParking', $context->parking)->with('bookingManagement', $context->management);

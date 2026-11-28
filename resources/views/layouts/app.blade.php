@@ -112,6 +112,7 @@
                     </span>
                 </a>
 
+                @can('view-analytics')
                 <div class="pm-sidebar-section">Report</div>
 
                 <a href="{{ route('analytics') }}"
@@ -124,6 +125,7 @@
                     </span>
                     <span class="pm-sidebar-link-label">Analisi</span>
                 </a>
+                @endcan
 
                 @if (auth()->user()->isAdmin())
                     <div class="pm-sidebar-section">Amministrazione</div>
