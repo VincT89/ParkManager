@@ -36,8 +36,41 @@ class PricingService
         Carbon $endsAt,
         int $spots = 1
     ): float {
-        return $product->price
-            * $this->billableCalendarDays($startsAt, $endsAt)
-            * $spots;
+        if ($spots < 1) {
+            throw new \InvalidArgumentException('Il numero di posti deve essere almeno uno.');
+        }
+        $days = $this->billableCalendarDays($startsAt, $endsAt);
+        if ($product->minimum_price !== null && $product->maximum_price !== null && (float) $product->minimum_price > (float) $product->maximum_price) {
+            throw new \InvalidArgumentException('Il prezzo massimo della sosta deve essere almeno uguale al prezzo minimo.');
+        }
+        $perSpot = (int) round((float) $product->price * 100) * $days;
+        if ($product->pricing_mode === 'tiered') {
+            $tiers = $product->pricing_tiers ?? [];
+            if (PricingRules::error($tiers) !== null) {
+                throw new \InvalidArgumentException('Le fasce tariffarie della categoria non sono configurate correttamente.');
+            }
+            $perSpot = 0;
+            foreach ($tiers as $tier) {
+                $end = $tier['to_day'] ?? $days;
+                $chargedDays = max(0, min($days, (int) $end) - (int) $tier['from_day'] + 1);
+                $perSpot += $chargedDays * (int) round((float) $tier['price'] * 100);
+            }
+        } elseif ($product->pricing_mode !== 'fixed') {
+            throw new \InvalidArgumentException('La modalità tariffaria della categoria non è valida.');
+        }
+
+        /** Minimo e massimo limitano la sosta di ciascun posto; i supplementi vengono aggiunti una volta dal servizio di assegnazione. */
+        if ($product->minimum_price !== null) {
+            $perSpot = max($perSpot, (int) round((float) $product->minimum_price * 100));
+        }
+        if ($product->maximum_price !== null) {
+            $perSpot = min($perSpot, (int) round((float) $product->maximum_price * 100));
+        }
+        $total = $perSpot * $spots;
+        if ($total > 9999999999) {
+            throw new \InvalidArgumentException('Il totale della sosta supera l’importo massimo consentito.');
+        }
+
+        return $total / 100;
     }
 }

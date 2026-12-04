@@ -9,6 +9,7 @@
             'name' => 'Nome', 'email' => 'Email', 'role' => 'Ruolo', 'is_active' => 'Stato di attivazione',
             'status' => 'Stato', 'capacity' => 'Numero di posti', 'capacity_mode' => 'Organizzazione dei posti', 'total_spots' => 'Posti totali',
             'price' => 'Tariffa', 'amount' => 'Importo', 'currency' => 'Valuta', 'spots' => 'Posti prenotati', 'notes' => 'Note',
+            'pricing_mode' => 'Modalità tariffaria', 'pricing_tiers' => 'Fasce tariffarie', 'minimum_price' => 'Minimo sosta', 'maximum_price' => 'Massimo sosta',
             'customer_name' => 'Nome cliente', 'customer_email' => 'Email cliente', 'customer_phone' => 'Telefono cliente',
             'starts_at' => 'Data di inizio', 'ends_at' => 'Data di fine', 'expires_at' => 'Scadenza', 'paid_at' => 'Data del pagamento',
             'entered_at' => 'Ingresso', 'exited_at' => 'Uscita', 'has_entered' => 'Ingresso', 'has_exited' => 'Uscita',

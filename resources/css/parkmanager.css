@@ -892,6 +892,27 @@ body.pm-public .pm-avail-no {
 .pm-platform-link { color:var(--pm-accent); overflow-wrap:anywhere; }
 .pm-platform-actions-sm { flex-wrap:wrap; }
 .pm-settings-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; }
+.pm-pricing-editors { display:grid; gap:24px; margin-top:24px; }
+.pm-pricing-editor { min-width:0; border-top:1px solid var(--pm-border); padding-top:20px; }
+.pm-pricing-editor legend { font-size:14px; font-weight:600; padding-right:12px; }
+.pm-pricing-editor > .pm-form-note, .pricing-tiers-group > .pm-form-note { margin:0 0 16px; }
+.pm-pricing-tiers { display:grid; gap:16px; margin-bottom:12px; }
+.pm-pricing-tier { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) auto; gap:12px; align-items:end; }
+.pm-pricing-tier .pm-form-group { margin-bottom:0; }
+.pm-pricing-tier:last-child .pm-form-group:first-of-type { grid-column:1 / -1; }
+.pricing-tiers-group { margin-bottom:24px; }
+.pm-pricing-editor [hidden] { display:none; }
+.pm-pricing-editors[hidden], .pm-pricing-editor[hidden] { display:none; }
+.pm-pricing-actions { display:grid; grid-template-columns:minmax(max-content,1fr) auto; gap:12px; align-items:center; white-space:nowrap; }
+.pm-pricing-limits summary, .pm-pricing-more summary { cursor:pointer; font-size:13px; font-weight:500; margin-bottom:16px; }
+.pm-booking-price-breakdown { display:grid; grid-template-columns:1fr auto; gap:8px 16px; margin:12px 0; font-size:14px; }
+.pm-booking-price-breakdown dd { text-align:right; margin:0; }
+.pm-booking-price-breakdown .pm-booking-price-total { border-top:1px solid currentColor; padding-top:8px; font-weight:600; }
+.pm-pricing-description { white-space:pre-line; }
+@media (max-width:640px) {
+    .pm-pricing-tier { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .pm-pricing-tier .pm-btn { align-self:end; min-height:44px; white-space:normal; }
+}
 .pm-settings-page .pm-label { font-family:var(--pm-font); text-transform:none; letter-spacing:normal; color:var(--pm-text); font-size:13px; }
 .pm-form-note { color:var(--pm-text-muted); font-size:13px; line-height:1.55; }
 .pm-settings-section { display:flex; flex-direction:column; gap:14px; margin-top:4px; padding-top:20px; border-top:1px solid var(--pm-border); min-width:0; }

@@ -98,6 +98,8 @@
                     </table>
                 </div>
 
+                <div id="product-pricing-panels" class="pm-pricing-editors" hidden></div>
+
                 <!-- Dashboard Riepilogo Live -->
                 <div id="live-validation-panel" style="margin-top: 16px; padding: 16px; border: 1px solid var(--pm-border); border-radius: var(--pm-radius); transition: all 0.2s;">
                     <div class="pm-capacity-summary">
@@ -265,10 +267,19 @@
 
 <script>
     // Server data payload
-    const initialProducts = @json(old('products', $parking->products));
+    @php
+        $submittedProducts = old('products');
+        $initialProductRows = $submittedProducts === null ? $parking->products : collect($submittedProducts)
+            ->filter(fn ($row) => is_array($row))
+            ->map(fn ($row) => array_replace($parking->products->firstWhere('id', $row['id'] ?? null)?->toArray() ?? [], $row))
+            ->values();
+    @endphp
+    const initialProducts = @json($initialProductRows);
+    const pricingErrors = @json($errors->getMessages());
     let productIndex = 0;
 
     const tbody = document.getElementById('products-tbody');
+    const pricingPanels = document.getElementById('product-pricing-panels');
     const totalSpotsInput = document.getElementById('base_total_spots');
     
     // HUD Elements
@@ -286,8 +297,23 @@
         }
         
         totalSpotsInput.addEventListener('input', updateHUD);
+        const pricingError = Object.keys(pricingErrors).map(key => key.match(/^products\.(\d+)\.(?:price|pricing_mode|pricing_tiers|minimum_price|maximum_price)/)).find(Boolean);
+        if (pricingError) {
+            const button = document.querySelector(`.pricing-open[aria-controls="product-pricing-${pricingError[1]}"]`);
+            if (button) openPricingEditor(button.closest('tr'), false);
+        }
         updateHUD();
     });
+
+    let invalidPricingShown = false;
+    document.getElementById('config-form').addEventListener('invalid', event => {
+        const panel = event.target.closest('.pm-pricing-editor');
+        if (!panel || invalidPricingShown) return;
+        const row = document.querySelector(`.pricing-open[aria-controls="${panel.id}"]`)?.closest('tr');
+        if (row) openPricingEditor(row, false);
+        invalidPricingShown = true;
+        setTimeout(() => { invalidPricingShown = false; }, 0);
+    }, true);
 
     function addProductRow() {
         appendProductRow({});
@@ -318,7 +344,10 @@
                 <input type="number" aria-label="Posti della categoria" name="products[${productIndex}][capacity]" class="pm-input capacity-input" placeholder="Es. 100" value="${escapeAttribute(data.capacity ?? '')}" min="0" style="width: 100px; font-family: var(--pm-mono)" required>
             </td>
             <td style="padding: 8px;">
-                <input type="number" aria-label="Tariffa della categoria" name="products[${productIndex}][price]" class="pm-input" placeholder="0.00" value="${escapeAttribute(data.price ?? '')}" step="0.01" min="0" style="width: 80px;" required>
+                <div class="pm-pricing-actions">
+                    <span class="pricing-summary"></span>
+                    <button type="button" class="pm-btn pm-btn-secondary pm-btn-sm pricing-open" aria-controls="product-pricing-${productIndex}" aria-expanded="false">Modifica</button>
+                </div>
             </td>
             <td style="padding: 8px;">
                 <input type="number" aria-label="Ordine di visualizzazione" name="products[${productIndex}][sort_order]" class="pm-input" value="${escapeAttribute(data.sort_order ?? 0)}" style="width: 60px;">
@@ -342,8 +371,159 @@
         actFlag.addEventListener('change', updateHUD);
         
         tbody.appendChild(tr);
+        appendPricingEditor(tr, data, productIndex);
         productIndex++;
         updateHUD();
+    }
+
+    function appendPricingEditor(tr, data, index) {
+        const panel = document.createElement('fieldset');
+        panel.className = 'pm-pricing-editor';
+        panel.hidden = true;
+        panel.id = `product-pricing-${index}`;
+        panel.dataset.productIndex = index;
+        panel.innerHTML = `
+            <legend>Tariffe: <span class="pricing-category-name"></span></legend>
+            <p class="pm-form-error pricing-editor-errors" role="alert" hidden></p>
+            <p class="pm-form-note">Prezzi per auto. Si contano i giorni di arrivo e partenza. Le modifiche valgono per le nuove prenotazioni.</p>
+            <div class="pm-settings-grid">
+                <div class="pm-form-group">
+                    <label class="pm-label" for="pricing-mode-${index}">Come applicare il prezzo</label>
+                    <select id="pricing-mode-${index}" name="products[${index}][pricing_mode]" class="pm-select pricing-mode">
+                        <option value="fixed">Uguale ogni giorno</option>
+                        <option value="tiered">Cambia dopo alcuni giorni</option>
+                    </select>
+                </div>
+                <div class="pm-form-group pricing-fixed-group">
+                    <label class="pm-label" for="pricing-fixed-${index}">Tariffa giornaliera (€)</label>
+                    <input id="pricing-fixed-${index}" name="products[${index}][price]" class="pm-input pricing-fixed-price" type="number" min="0" max="99999999.99" step="0.01" inputmode="decimal" value="${escapeAttribute(data.price ?? '')}">
+                </div>
+            </div>
+            <div class="pricing-tiers-group" hidden>
+                <p class="pm-form-note">Imposta il prezzo dei primi giorni e quello dei giorni successivi.</p>
+                <div class="pm-pricing-tiers"></div>
+                <details class="pm-pricing-more"><summary>Altri periodi di prezzo</summary><button type="button" class="pm-btn pm-btn-secondary pm-btn-sm pricing-add-tier">Aggiungi altro periodo</button></details>
+            </div>
+            <details class="pm-pricing-limits" ${data.minimum_price != null || data.maximum_price != null ? 'open' : ''}>
+            <summary>Limiti di prezzo (facoltativi)</summary>
+            <div class="pm-settings-grid">
+                <div class="pm-form-group">
+                    <label class="pm-label" for="pricing-minimum-${index}">Prezzo minimo della sosta (€)</label>
+                    <input id="pricing-minimum-${index}" name="products[${index}][minimum_price]" class="pm-input" type="number" min="0" max="99999999.99" step="0.01" inputmode="decimal" value="${escapeAttribute(data.minimum_price ?? '')}" aria-describedby="pricing-limits-help-${index}">
+                </div>
+                <div class="pm-form-group">
+                    <label class="pm-label" for="pricing-maximum-${index}">Prezzo massimo della sosta (€)</label>
+                    <input id="pricing-maximum-${index}" name="products[${index}][maximum_price]" class="pm-input" type="number" min="0" max="99999999.99" step="0.01" inputmode="decimal" value="${escapeAttribute(data.maximum_price ?? '')}" aria-describedby="pricing-limits-help-${index}">
+                </div>
+            </div>
+            <p class="pm-form-note" id="pricing-limits-help-${index}">Importi per auto. Lascia vuoto per non applicare il limite. Lavaggio e Car valet si aggiungono al totale.</p>
+            </details>
+            <div class="pm-settings-actions">
+                <button type="button" class="pm-btn pm-btn-secondary pricing-close">Chiudi</button>
+                <button type="submit" class="pm-btn pm-btn-primary">Salva modifiche</button>
+            </div>
+        `;
+        tr.pricingPanel = panel;
+        panel.dataset.tierIndex = '0';
+        panel.querySelector('.pricing-mode').value = data.pricing_mode === 'tiered' ? 'tiered' : 'fixed';
+        pricingPanels.appendChild(panel);
+        const tiers = Object.values(data.pricing_tiers ?? {});
+        (tiers.length ? tiers : [{ from_day: 1, to_day: 2, price: data.price ?? '' }, { from_day: 3, to_day: null, price: '' }]).forEach(tier => appendPricingTier(panel, tier));
+        panel.querySelector('.pricing-add-tier').addEventListener('click', () => appendPricingTier(panel));
+        panel.querySelector('.pricing-mode').addEventListener('change', () => syncPricingEditor(tr));
+        panel.querySelector('.pricing-fixed-price').addEventListener('input', () => syncPricingEditor(tr));
+        const name = tr.querySelector('[aria-label="Nome categoria"]');
+        const updateName = () => {
+            const label = name.value || 'Nuova categoria';
+            panel.querySelector('.pricing-category-name').textContent = label;
+            tr.querySelector('.pricing-open').setAttribute('aria-label', 'Modifica tariffe di ' + label);
+        };
+        name.addEventListener('input', updateName);
+        updateName();
+        const messages = Object.entries(pricingErrors).filter(([field]) => field.startsWith(`products.${index}.`) && /\.(price|pricing_mode|pricing_tiers|minimum_price|maximum_price)(\.|$)/.test(field)).flatMap(([, errors]) => errors);
+        panel.querySelector('.pricing-editor-errors').textContent = messages.join(' ');
+        panel.querySelector('.pricing-editor-errors').hidden = messages.length === 0;
+        tr.querySelector('.pricing-open').addEventListener('click', () => openPricingEditor(tr));
+        panel.querySelector('.pricing-close').addEventListener('click', () => {
+            panel.hidden = true;
+            pricingPanels.hidden = true;
+            const button = tr.querySelector('.pricing-open');
+            button.setAttribute('aria-expanded', 'false');
+            button.focus();
+            tr.scrollIntoView({ behavior: 'auto', block: 'center' });
+        });
+        syncPricingEditor(tr);
+    }
+
+    function openPricingEditor(tr, focus = true) {
+        document.querySelectorAll('.pm-pricing-editor').forEach(panel => { panel.hidden = panel !== tr.pricingPanel; });
+        document.querySelectorAll('.pricing-open').forEach(button => { button.setAttribute('aria-expanded', String(button.closest('tr') === tr)); });
+        pricingPanels.hidden = false;
+        tr.pricingPanel.scrollIntoView({ behavior: 'auto', block: 'center' });
+        if (focus) tr.pricingPanel.querySelector('.pricing-mode').focus({ preventScroll: true });
+    }
+
+    function appendPricingTier(panel, data = {}) {
+        const index = panel.dataset.productIndex;
+        const tierIndex = Number(panel.dataset.tierIndex++);
+        const duration = data.to_day != null && data.from_day != null ? Number(data.to_day) - Number(data.from_day) + 1 : '';
+        const row = document.createElement('div');
+        row.className = 'pm-pricing-tier';
+        row.innerHTML = `
+            <input name="products[${index}][pricing_tiers][${tierIndex}][from_day]" type="hidden" value="${escapeAttribute(data.from_day ?? '')}" data-tier-start>
+            <input name="products[${index}][pricing_tiers][${tierIndex}][to_day]" type="hidden" value="${escapeAttribute(data.to_day ?? '')}" data-tier-end>
+            <div class="pm-form-group">
+                <label class="pm-label pricing-period-label" for="tier-price-${index}-${tierIndex}">Prezzo al giorno (€)</label>
+                <input id="tier-price-${index}-${tierIndex}" name="products[${index}][pricing_tiers][${tierIndex}][price]" class="pm-input" type="number" min="0" max="99999999.99" step="0.01" inputmode="decimal" value="${escapeAttribute(data.price ?? '')}" required>
+            </div>
+            <div class="pm-form-group pricing-period-duration">
+                <label class="pm-label" for="tier-duration-${index}-${tierIndex}">Per quanti giorni</label>
+                <input id="tier-duration-${index}-${tierIndex}" class="pm-input" type="number" min="1" max="365000" step="1" value="${escapeAttribute(duration)}" data-tier-duration>
+            </div>
+            <button type="button" class="pm-btn pm-btn-secondary pm-btn-sm">Rimuovi periodo</button>
+        `;
+        row.querySelector('button').addEventListener('click', () => {
+            row.remove();
+            syncPricingEditor(document.querySelector(`.product-row [aria-controls="${panel.id}"]`).closest('tr'));
+        });
+        panel.querySelector('.pm-pricing-tiers').appendChild(row);
+        row.querySelector('[data-tier-duration]').addEventListener('input', () => syncPricingEditor(document.querySelector(`.product-row [aria-controls="${panel.id}"]`).closest('tr')));
+        const productRow = document.querySelector(`.product-row [aria-controls="${panel.id}"]`)?.closest('tr');
+        if (productRow) syncPricingEditor(productRow);
+    }
+
+    function syncPricingEditor(tr) {
+        const panel = tr.pricingPanel;
+        if (!panel) return;
+        const deleted = tr.querySelector('.delete-flag').value === '1';
+        const mode = panel.querySelector('.pricing-mode');
+        const tiered = mode.value === 'tiered';
+        panel.querySelector('.pricing-fixed-group').hidden = tiered;
+        panel.querySelector('.pricing-tiers-group').hidden = !tiered;
+        panel.querySelectorAll('input, select, button').forEach(input => { input.disabled = deleted; });
+        panel.querySelector('.pricing-close').disabled = false;
+        panel.querySelector('.pricing-fixed-price').disabled = deleted || tiered;
+        panel.querySelector('.pricing-fixed-price').required = !tiered;
+        panel.querySelectorAll('.pm-pricing-tier input, .pricing-add-tier, .pm-pricing-tier button').forEach(input => { input.disabled = deleted || !tiered; });
+        const rows = [...panel.querySelectorAll('.pm-pricing-tier')];
+        let nextDay = 1;
+        rows.forEach((row, position) => {
+            const last = position === rows.length - 1;
+            const duration = row.querySelector('[data-tier-duration]');
+            const count = Number(duration.value);
+            row.querySelector('[data-tier-start]').value = nextDay;
+            row.querySelector('[data-tier-end]').value = last ? '' : (Number.isInteger(count) && count > 0 ? nextDay + count - 1 : '');
+            row.querySelector('.pricing-period-duration').hidden = last;
+            duration.disabled = deleted || !tiered || last;
+            duration.required = !last;
+            row.querySelector('.pricing-period-label').textContent = rows.length === 1 ? 'Prezzo al giorno (€)' : (position === 0 ? 'Prezzo iniziale al giorno (€)' : (last ? 'Prezzo dei giorni successivi (€ al giorno)' : 'Prezzo al giorno (€)'));
+            row.querySelector('button').hidden = rows.length <= 2;
+            if (!last && Number.isInteger(count) && count > 0) nextDay += count;
+        });
+        mode.setCustomValidity(tiered && !panel.querySelector('.pm-pricing-tier') ? 'Aggiungi almeno una fascia tariffaria.' : '');
+        const value = panel.querySelector('.pricing-fixed-price').value;
+        tr.querySelector('.pricing-summary').textContent = tiered ? 'Per periodi' : (value === '' ? 'Da impostare' : Number(value).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €/giorno');
+        panel.style.opacity = deleted ? '0.5' : '1';
     }
 
     function toggleDelete(btn, isExisting) {
@@ -366,6 +546,7 @@
             tr.style.opacity = '0.5';
             btn.textContent = 'Annulla';
         }
+        syncPricingEditor(tr);
         updateHUD();
     }
 

@@ -70,14 +70,16 @@
                     <div class="pm-booking-options">
                     <div class="pm-form-group" style="margin-bottom: 0;">
                         <label class="pm-label" for="product_code">Prodotto / Tipo Veicolo</label>
-                        <select name="product_code" id="product_code" class="pm-select" required>
+                        <select name="product_code" id="product_code" class="pm-select" aria-describedby="product-pricing-help" required>
                             @foreach($products as $prod)
-                                <option value="{{ $prod->code }}" {{ old('product_code') == $prod->code ? 'selected' : '' }}>
-                                    {{ $prod->name }} - {{ number_format($prod->price, 2, ',', '.') }} € / giorno
+                                <option value="{{ $prod->code }}" data-pricing-description="{{ $prod->pricingDescription() }}" {{ old('product_code') == $prod->code ? 'selected' : '' }}>
+                                    {{ $prod->bookingLabel() }}
                                 </option>
                             @endforeach
                         </select>
                         @error('product_code') <span style="color: #991b1b; font-size: 12px; margin-top: 4px; display: block;">{{ $message }}</span> @enderror
+                        <p id="product-pricing-help" class="pm-form-note pm-pricing-description"></p>
+                        <p class="pm-form-note">Prezzi per auto. Contiamo anche il giorno di arrivo e quello di partenza.</p>
                     </div>
                         <div class="pm-form-group" style="margin-bottom: 0;">
                             <label class="pm-label" for="spots">Numero Posti Auto</label>
@@ -184,6 +186,12 @@
 
     <script>
         const quoteFields = ['arrival_date', 'arrival_time', 'departure_date', 'departure_time', 'product_code', 'spots', 'is_valet', 'car_wash'];
+        const updateProductPricing = () => {
+            const option = document.getElementById('product_code').selectedOptions[0];
+            document.getElementById('product-pricing-help').textContent = option?.dataset.pricingDescription ?? '';
+        };
+        document.getElementById('product_code').addEventListener('change', updateProductPricing);
+        updateProductPricing();
         const quoteValues = () => Object.fromEntries(quoteFields.map(id => [id, document.getElementById(id).value]));
 
         document.getElementById('btn-check').addEventListener('click', async function() {
@@ -230,10 +238,23 @@
                 }
                 
                 if (data.available) {
+                    /** Rinnova anche la spiegazione: il listino potrebbe essere cambiato dopo l’apertura della pagina. */
+                    const selectedProduct = document.getElementById('product_code').selectedOptions[0];
+                    selectedProduct.textContent = data.product_label;
+                    selectedProduct.dataset.pricingDescription = data.pricing_description;
+                    updateProductPricing();
                     resultBox.className = 'pm-avail-ok';
+                    const money = value => new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' }).format(Number(value));
+                    const cars = Number(requestedValues.spots);
                     resultBox.innerHTML = `
                         <div style="font-weight: 600; margin-bottom: 4px;">✓ Disponibile!</div>
-                        <div style="font-size: 14px;">Il costo totale previsto è di <strong>${data.price_formatted}</strong>. Procedi con i tuoi dati per confermare.</div>
+                        <dl class="pm-booking-price-breakdown">
+                            <dt>Sosta${cars > 1 ? ` per ${cars} auto` : ''}</dt><dd>${money(data.parking_price)}</dd>
+                            ${Number(data.valet_surcharge) > 0 ? `<dt>Car valet</dt><dd>${money(data.valet_surcharge)}</dd>` : ''}
+                            ${requestedValues.car_wash ? `<dt>Lavaggio</dt><dd>${money(data.car_wash_surcharge)}</dd>` : ''}
+                            <dt class="pm-booking-price-total">Totale</dt><dd class="pm-booking-price-total">${money(data.total_price)}</dd>
+                        </dl>
+                        <p style="font-size: 14px;">Procedi con i tuoi dati per confermare.</p>
                     `;
                     customerForm.style.display = 'block';
                 } else {

@@ -88,6 +88,9 @@ class PublicBookingController extends Controller
             return response()->json([
                 'available' => true,
                 'total_price' => $result['price'],
+                'parking_price' => $result['parking_price'],
+                'pricing_description' => $result['product']->pricingDescription(),
+                'product_label' => $result['product']->bookingLabel(),
                 'valet_surcharge' => $result['valet_surcharge'],
                 'car_wash_surcharge' => $result['car_wash_surcharge'],
                 'price_formatted' => number_format($result['price'], 2, ',', '.') . ' €'
@@ -191,7 +194,12 @@ class PublicBookingController extends Controller
             'car_wash' => $validated['car_wash'] ?? null,
             'car_wash_surcharge' => $assignment['car_wash_surcharge'],
             'whatsapp_review_consent' => $reviewConsent,
-            'raw_data' => ['source' => 'website', 'valet_surcharge' => $assignment['valet_surcharge']]
+            /** Il riepilogo conserva le regole applicate al momento della prenotazione, anche se il listino viene modificato dopo. */
+            'raw_data' => [
+                'source' => 'website', 'valet_surcharge' => $assignment['valet_surcharge'],
+                'parking_price' => $assignment['parking_price'],
+                'parking_pricing_description' => $assignment['product']->pricingDescription(),
+            ]
         ];
 
         $result = $reservationService->create($listing, $data);

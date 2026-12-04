@@ -56,11 +56,16 @@ class ParkingAssignmentService
                 );
                 $valetSurcharge = $isValet ? PricingService::VALET_SURCHARGE : 0.0;
                 $carWashSurcharge = $carWash ? $parking->carWashPrice($carWash) : 0.0;
+                $price = round($totalPrice + $valetSurcharge + $carWashSurcharge, 2);
+                if ($price > 99999999.99) {
+                    throw new \InvalidArgumentException('Il totale della prenotazione supera l’importo massimo consentito.');
+                }
 
                 return [
                     'parking' => $parking,
                     'product' => $product,
-                    'price'   => $totalPrice + $valetSurcharge + $carWashSurcharge,
+                    'price'   => $price,
+                    'parking_price' => $totalPrice,
                     'valet_surcharge' => $valetSurcharge,
                     'car_wash_surcharge' => $carWashSurcharge,
                 ];

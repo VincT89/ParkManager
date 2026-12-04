@@ -6,6 +6,7 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 use App\Models\ParkingProduct;
 use App\Models\Reservation;
+use App\Services\PricingRules;
 
 class UpsertParkingProductsRequest extends FormRequest
 {
@@ -26,12 +27,21 @@ class UpsertParkingProductsRequest extends FormRequest
     {
         return [
             'products' => ['array'],
-            'products.*.id' => ['nullable', 'integer', \Illuminate\Validation\Rule::exists('parking_products', 'id')->where('parking_id', app(\App\Tenancy\ParkingContext::class)->parking?->id ?? 0)],
+            'products.*' => ['array'],
+            'products.*.id' => ['nullable', 'integer', 'distinct', \Illuminate\Validation\Rule::exists('parking_products', 'id')->where('parking_id', app(\App\Tenancy\ParkingContext::class)->parking?->id ?? 0)],
             'products.*.delete' => ['boolean'],
             'products.*.name' => ['required_if:products.*.delete,false', 'string', 'max:255', 'distinct:strict'],
             'products.*.code' => ['required_if:products.*.delete,false', 'string', 'max:255', 'distinct:strict', 'regex:/^[a-z0-9_]+$/'],
             'products.*.capacity' => ['required_if:products.*.delete,false', 'integer', 'min:0'],
-            'products.*.price' => ['required_if:products.*.delete,false', 'numeric', 'min:0'],
+            'products.*.price' => ['sometimes', 'nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:99999999.99'],
+            'products.*.pricing_mode' => ['sometimes', 'required', 'in:fixed,tiered'],
+            'products.*.pricing_tiers' => ['sometimes', 'nullable', 'array', 'max:50'],
+            'products.*.pricing_tiers.*' => ['array:from_day,to_day,price'],
+            'products.*.pricing_tiers.*.from_day' => ['required', 'integer', 'min:1', 'max:365000'],
+            'products.*.pricing_tiers.*.to_day' => ['nullable', 'integer', 'min:1', 'max:365000'],
+            'products.*.pricing_tiers.*.price' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:99999999.99'],
+            'products.*.minimum_price' => ['sometimes', 'nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:99999999.99'],
+            'products.*.maximum_price' => ['sometimes', 'nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:99999999.99'],
             'products.*.is_active' => ['boolean'],
             'products.*.sort_order' => ['nullable', 'integer'],
         ];
@@ -59,6 +69,26 @@ class UpsertParkingProductsRequest extends FormRequest
                     $isActive = $prod['is_active'] ?? false;
                     $cap = (int) ($prod['capacity'] ?? 0);
                     $id = $prod['id'] ?? null;
+
+                    if (! $isDelete) {
+                        $existing = $id ? ParkingProduct::findOrFail($id) : null;
+                        $mode = $prod['pricing_mode'] ?? $existing?->pricing_mode ?? 'fixed';
+                        $price = array_key_exists('price', $prod) ? $prod['price'] : $existing?->price;
+                        if ($mode === 'fixed' && blank($price)) {
+                            $validator->errors()->add("products.{$index}.price", 'Inserisci il prezzo giornaliero della categoria.');
+                        }
+                        if ($mode === 'tiered') {
+                            $tiers = array_key_exists('pricing_tiers', $prod) ? ($prod['pricing_tiers'] ?? []) : ($existing?->pricing_tiers ?? []);
+                            if ($error = PricingRules::error($tiers)) {
+                                $validator->errors()->add("products.{$index}.pricing_tiers", $error);
+                            }
+                        }
+                        $minimum = array_key_exists('minimum_price', $prod) ? $prod['minimum_price'] : $existing?->minimum_price;
+                        $maximum = array_key_exists('maximum_price', $prod) ? $prod['maximum_price'] : $existing?->maximum_price;
+                        if ($minimum !== null && $maximum !== null && (float) $minimum > (float) $maximum) {
+                            $validator->errors()->add("products.{$index}.maximum_price", 'Il prezzo massimo deve essere almeno uguale al prezzo minimo.');
+                        }
+                    }
 
                     // Regola: prodotto attivo non può avere capienza zero
                     if (!$isDelete && $isActive && $cap <= 0) {
@@ -115,6 +145,20 @@ class UpsertParkingProductsRequest extends FormRequest
                     );
                 }
             }
+        ];
+    }
+
+    public function attributes(): array
+    {
+        return [
+            'products.*.price' => 'tariffa giornaliera',
+            'products.*.pricing_mode' => 'modalità tariffaria',
+            'products.*.pricing_tiers' => 'fasce tariffarie',
+            'products.*.pricing_tiers.*.from_day' => 'giorno iniziale della fascia',
+            'products.*.pricing_tiers.*.to_day' => 'giorno finale della fascia',
+            'products.*.pricing_tiers.*.price' => 'prezzo giornaliero della fascia',
+            'products.*.minimum_price' => 'prezzo minimo della sosta',
+            'products.*.maximum_price' => 'prezzo massimo della sosta',
         ];
     }
 }
