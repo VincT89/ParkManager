@@ -3,6 +3,16 @@
 .env
 .env.backup
 .env.production
+.env.*
+!.env.example
+/database/*.sqlite*
+/database/*.db
+/backups/
+/backup/
+/uploads/
+/public/uploads/
+*.sql.gz
+*.sql.zip
 .phpactor.json
 .phpunit.result.cache
 /.fleet

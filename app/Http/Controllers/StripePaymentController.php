@@ -2,67 +2,66 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\PaymentStatus;
 use App\Enums\ReservationStatus;
 use App\Models\Payment;
 use App\Models\Reservation;
-use App\Services\PricingService;
-use Stripe\Stripe;
-use Stripe\Checkout\Session;
+use App\Services\StripeCheckoutService;
+use Illuminate\Http\Request;
+use Stripe\Exception\ApiErrorException;
 
 class StripePaymentController extends Controller
 {
-    public function checkout(string $externalId, PricingService $pricing)
+    public function checkout(string $externalId, StripeCheckoutService $checkout)
     {
-        $settings = app(\App\Services\PaymentConfiguration::class)->requireProvider('stripe');
         $reservation = Reservation::where('external_id', $externalId)->firstOrFail();
+        try {
+            $session = $checkout->start($reservation);
+        } catch (ApiErrorException $exception) {
+            return response()->view('booking.stripe-status', ['reservation' => $reservation, 'state' => 'unavailable'], 503)->header('Cache-Control', 'no-store');
+        }
+        if ($session->status !== 'open') {
+            return redirect()->route('public.booking.stripe.return', ['externalId' => $externalId, 'session_id' => $session->id]);
+        }
+        abort_unless(is_string($session->url) && parse_url($session->url, PHP_URL_SCHEME) === 'https'
+            && parse_url($session->url, PHP_URL_HOST) === 'checkout.stripe.com', 502, 'Indirizzo Stripe non valido.');
 
-        abort_if($reservation->status !== ReservationStatus::Pending, 404);
-        abort_if($reservation->expires_at && $reservation->expires_at->isPast(), 410);
+        return redirect()->away($session->url);
+    }
 
-        Stripe::setApiKey($settings['stripe']['secret_key']);
+    public function returned(Request $request, string $externalId, StripeCheckoutService $checkout)
+    {
+        $reservation = Reservation::where('external_id', $externalId)->firstOrFail();
+        $data = $request->validate(['session_id' => ['required', 'string', 'max:255', 'regex:/\Acs_[a-zA-Z0-9_]+\z/']]);
+        $payment = $reservation->payments()->where('provider', 'stripe')->where('provider_session_id', $data['session_id'])->firstOrFail();
+        if ($payment->status === 'pending') {
+            try {
+                $checkout->refresh($payment);
+            } catch (ApiErrorException|\LogicException $exception) {
+                /** Il webhook può ancora completare l'operazione; non invitiamo il cliente a pagare una seconda volta. */
+            }
+        }
+        $reservation->refresh();
+        $payment->refresh();
+        if ($payment->status === 'paid' && ! ($payment->raw_data['requires_review'] ?? false)
+            && $reservation->status === ReservationStatus::Confirmed) {
+            return redirect()->route('public.booking.success', $externalId);
+        }
 
-        $payment = Payment::create([
-            'reservation_id' => $reservation->id,
-            'provider' => 'stripe',
-            'status' => PaymentStatus::Pending->value,
-            'amount' => $reservation->price,
-            'currency' => ($settings['currency'] ?? 'EUR'),
-        ]);
+        return response()->view('booking.stripe-status', ['reservation' => $reservation, 'state' => $this->paymentState($payment)])->header('Cache-Control', 'no-store');
+    }
 
-        $session = Session::create([
-            'mode' => 'payment',
-            'client_reference_id' => (string) $reservation->external_id,
-            'customer_email' => $reservation->customer_email,
-            'metadata' => [
-                'reservation_id' => $reservation->id,
-                'payment_id' => $payment->id,
-            ],
-            'payment_intent_data' => [
-                'metadata' => [
-                    'reservation_id' => $reservation->id,
-                    'payment_id' => $payment->id,
-                ],
-            ],
-            'line_items' => [[
-                'quantity' => 1,
-                'price_data' => [
-                    'currency' => strtolower(($settings['currency'] ?? 'EUR')),
-                    'unit_amount' => $pricing->amountForReservation($reservation),
-                    'product_data' => [
-                        'name' => 'Prenotazione parcheggio #' . $reservation->external_id,
-                    ],
-                ],
-            ]],
-            'success_url' => route('public.booking.success', $reservation->external_id) . '?session_id={CHECKOUT_SESSION_ID}',
-            'cancel_url' => route('public.booking.payment', $reservation->external_id),
-        ]);
+    public function status(string $externalId)
+    {
+        $reservation = Reservation::where('external_id', $externalId)->firstOrFail();
+        $payment = $reservation->payments()->where('provider', 'stripe')->latest()->firstOrFail();
+        $state = $this->paymentState($payment);
+        $confirmed = $state === 'paid' && $reservation->status === ReservationStatus::Confirmed;
 
-        $payment->update([
-            'provider_session_id' => $session->id,
-            'raw_data' => $session->toArray(),
-        ]);
+        return response()->json(['state' => $state, 'redirect_url' => $confirmed ? route('public.booking.success', $externalId) : null])->header('Cache-Control', 'no-store');
+    }
 
-        return redirect($session->url);
+    private function paymentState(Payment $payment): string
+    {
+        return ($payment->raw_data['requires_review'] ?? false) ? 'review' : $payment->status;
     }
 }

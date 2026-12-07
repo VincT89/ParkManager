@@ -22,6 +22,8 @@ Route::get('/booking/success/{uuid}', [\App\Http\Controllers\PublicBookingContro
 
 Route::get('/booking/{externalId}/payment', [\App\Http\Controllers\PublicPaymentController::class, 'show'])->name('public.booking.payment');
 Route::post('/booking/{externalId}/stripe/checkout', [\App\Http\Controllers\StripePaymentController::class, 'checkout'])->name('public.booking.stripe.checkout');
+Route::get('/booking/{externalId}/stripe/return', [\App\Http\Controllers\StripePaymentController::class, 'returned'])->name('public.booking.stripe.return');
+Route::get('/booking/{externalId}/stripe/status', [\App\Http\Controllers\StripePaymentController::class, 'status'])->name('public.booking.stripe.status');
 Route::post('/booking/{externalId}/paypal/order', [\App\Http\Controllers\PayPalPaymentController::class, 'createOrder'])->name('public.booking.paypal.order');
 Route::post('/booking/{externalId}/paypal/capture', [\App\Http\Controllers\PayPalPaymentController::class, 'capture'])->name('public.booking.paypal.capture');
 Route::post('/booking/{externalId}/onsite/confirm', [\App\Http\Controllers\PublicPaymentController::class, 'confirmOnsite'])->name('public.booking.onsite.confirm');
@@ -101,6 +103,8 @@ Route::middleware(['auth', 'verified', 'parking.context'])->group(function () {
 
     // Parcheggio & Inventario — solo admin
     Route::middleware('can:manage-parkings')->group(function () {
+        Route::get('/management/payments', [\App\Http\Controllers\PaymentSettingsController::class, 'edit'])->name('management.payments.edit');
+        Route::put('/management/payments', [\App\Http\Controllers\PaymentSettingsController::class, 'update'])->name('management.payments.update');
         Route::get('/management/users', [\App\Http\Controllers\ManagementUserController::class, 'index'])->name('management.users.index');
         Route::post('/management/users', [\App\Http\Controllers\ManagementUserController::class, 'store'])->name('management.users.store');
         Route::put('/management/users/{userId}', [\App\Http\Controllers\ManagementUserController::class, 'update'])->name('management.users.update');

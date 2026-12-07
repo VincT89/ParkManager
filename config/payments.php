@@ -5,6 +5,7 @@ return [
     'currency' => env('PAYMENT_CURRENCY', 'EUR'),
 
     'stripe' => [
+        'enabled' => env('STRIPE_ENABLED', false),
         'public_key' => env('STRIPE_PUBLIC_KEY'),
         'secret_key' => env('STRIPE_SECRET_KEY'),
         'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),

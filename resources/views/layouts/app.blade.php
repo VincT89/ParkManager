@@ -158,6 +158,10 @@
                         </span>
                         <span class="pm-sidebar-link-label">Parcheggi</span>
                     </a>
+                    <a href="{{ route('management.payments.edit') }}" class="pm-sidebar-link {{ request()->routeIs('management.payments.*') ? 'active' : '' }}" title="Pagamenti">
+                        <span class="pm-sidebar-link-icon" aria-hidden="true"><svg viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1" y="3" width="13" height="9" rx="1.5"/><path d="M1 6h13M4 9h3"/></svg></span>
+                        <span class="pm-sidebar-link-label">Pagamenti</span>
+                    </a>
                     <a href="{{ route('management.users.index') }}" class="pm-sidebar-link {{ request()->routeIs('management.users.*') ? 'active' : '' }}" title="Utenti">
                         <span class="pm-sidebar-link-icon" aria-hidden="true"><svg viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7.5" cy="4" r="2.5"/><path d="M2 14v-2a5.5 5.5 0 0111 0v2"/></svg></span>
                         <span class="pm-sidebar-link-label">Utenti</span>

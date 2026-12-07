@@ -329,7 +329,7 @@ class ManagementIsolationTest extends TestCase
         $this->b['reservation']->update(['status' => 'pending', 'expires_at' => now()->addMinutes(15)]);
         $payment = $this->b['payment'];
         $payment->update(['provider' => 'stripe', 'provider_session_id' => 'cs_other_management']);
-        $payload = json_encode(['id' => 'evt_test', 'object' => 'event', 'type' => 'checkout.session.completed', 'data' => ['object' => ['id' => 'cs_other_management', 'object' => 'checkout.session', 'amount_total' => 3000, 'currency' => 'eur']]]);
+        $payload = json_encode(['id' => 'evt_test', 'object' => 'event', 'type' => 'checkout.session.completed', 'data' => ['object' => ['id' => 'cs_other_management', 'object' => 'checkout.session', 'status' => 'complete', 'payment_status' => 'paid', 'amount_total' => 3000, 'currency' => 'eur']]]);
         $timestamp = time();
         $signature = 't='.$timestamp.',v1='.hash_hmac('sha256', $timestamp.'.'.$payload, 'test-webhook-secret');
         $this->call('POST', route('webhooks.stripe'), [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_STRIPE_SIGNATURE' => $signature], $payload)->assertOk();
@@ -345,7 +345,7 @@ class ManagementIsolationTest extends TestCase
         $this->b['reservation']->update(['status' => 'pending', 'expires_at' => now()->addMinutes(15)]);
         $payment = $this->b['payment'];
         $payment->update(['provider' => 'stripe', 'provider_session_id' => 'cs_second_management']);
-        $payload = json_encode(['id' => 'evt_second', 'object' => 'event', 'type' => 'checkout.session.completed', 'data' => ['object' => ['id' => 'cs_second_management', 'object' => 'checkout.session', 'amount_total' => 3000, 'currency' => 'eur']]]);
+        $payload = json_encode(['id' => 'evt_second', 'object' => 'event', 'type' => 'checkout.session.completed', 'data' => ['object' => ['id' => 'cs_second_management', 'object' => 'checkout.session', 'status' => 'complete', 'payment_status' => 'paid', 'amount_total' => 3000, 'currency' => 'eur']]]);
         $timestamp = time();
         $signature = 't='.$timestamp.',v1='.hash_hmac('sha256', $timestamp.'.'.$payload, 'second-test-secret');
         $this->call('POST', route('management.webhooks.stripe', $management->public_key), [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_STRIPE_SIGNATURE' => $signature], $payload)->assertOk();

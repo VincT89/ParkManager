@@ -135,13 +135,22 @@
         @php
             $platformSlug = $reservation->parkingListing?->platform?->slug;
             $payment = $reservation->latestPayment;
+            $reviewPayment = $reservation->payments()->where('raw_data->requires_review', true)->latest('id')->first();
         @endphp
 
         @if($platformSlug === 'website')
             <div style="margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--pm-border);">
                 <div class="pm-label" style="font-size: 16px; font-weight: 600; color: var(--pm-text); margin-bottom: 16px;">Stato Pagamento</div>
                 
-                @if($payment?->status === \App\Enums\PaymentStatus::Paid->value)
+                @if($reviewPayment)
+                    <span class="pm-badge amber" style="padding: 6px 12px; font-size: 14px;">Pagamento da verificare</span>
+                    <p class="pm-form-note">{{ $reviewPayment->raw_data['review_reason'] ?? 'È richiesto un controllo del pagamento online.' }}</p>
+                    @can('manage-parkings')
+                        <a class="pm-btn pm-btn-secondary pm-btn-sm" href="{{ route('management.payments.edit') }}">Apri Pagamenti</a>
+                    @else
+                        <p class="pm-form-note">Chiedi all’amministratore di verificare l’incasso prima di richiedere un altro pagamento.</p>
+                    @endcan
+                @elseif($payment?->status === \App\Enums\PaymentStatus::Paid->value)
                     <span class="pm-badge green" style="padding: 6px 12px; font-size: 14px;">Pagato</span>
 
                     @if($payment->paid_at)
@@ -152,6 +161,7 @@
                 @else
                     <span class="pm-badge amber" style="padding: 6px 12px; font-size: 14px;">Pagamento in attesa</span>
 
+                    @if(! $payment || $payment->provider === 'onsite')
                     <form method="POST" action="{{ route('reservations.mark-paid', $reservation) }}" style="margin-top: 16px;">
                         @csrf
             @parkingContext
@@ -160,6 +170,9 @@
                             Segna come pagato
                         </button>
                     </form>
+                    @else
+                        <p class="pm-form-note">La conferma del pagamento online arriva dal fornitore.</p>
+                    @endif
                 @endif
 
                 <div style="margin-top: 16px; font-size: 14px; color: var(--pm-text-muted);">

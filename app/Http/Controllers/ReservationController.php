@@ -303,24 +303,29 @@ class ReservationController extends Controller
             return back()->with('error', 'Pagamento manuale disponibile solo per prenotazioni dal sito.');
         }
 
-        $payment = $reservation->latestPayment;
-
-        if (! $payment) {
-            $payment = $reservation->payments()->create([
-                'provider' => 'onsite',
-                'status' => PaymentStatus::Pending->value,
-                'amount' => $reservation->price,
-                'currency' => 'EUR',
-                'raw_data' => [
-                    'source' => 'admin_manual_payment',
-                ],
-            ]);
+        $blocked = DB::transaction(function () use ($reservation): bool {
+            $reservation = Reservation::whereKey($reservation->id)->lockForUpdate()->firstOrFail();
+            $payment = $reservation->payments()->latest('id')->lockForUpdate()->first();
+            if (($payment && $payment->provider !== 'onsite') || $reservation->payments()->where(function ($query) {
+                $query->where('raw_data->requires_review', true)
+                    ->orWhere(fn ($query) => $query->where('provider', 'stripe')->where('status', 'pending'));
+            })->exists()) {
+                return true;
+            }
+            if (! $payment) {
+                $payment = $reservation->payments()->create([
+                    'provider' => 'onsite', 'status' => PaymentStatus::Pending->value,
+                    'amount' => $reservation->price, 'currency' => 'EUR', 'raw_data' => ['source' => 'admin_manual_payment'],
+                ]);
+            }
+            if ($payment->status !== PaymentStatus::Paid->value) {
+                $payment->update(['status' => PaymentStatus::Paid->value, 'paid_at' => now()]);
+            }
+            return false;
+        });
+        if ($blocked) {
+            return back()->with('error', 'Questo pagamento online deve essere verificato dal fornitore. Il saldo manuale è disponibile solo per i pagamenti in struttura.');
         }
-
-        $payment->update([
-            'status' => PaymentStatus::Paid->value,
-            'paid_at' => now(),
-        ]);
 
         return back()->with('success', 'Pagamento segnato come pagato.');
     }
