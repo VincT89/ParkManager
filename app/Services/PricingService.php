@@ -30,6 +30,36 @@ class PricingService
         );
     }
 
+    /** Applica soltanto la differenza di sosta. Il totale salvato include già eventuali sconti ed extra del portale. */
+    public function extensionQuote(
+        Reservation $reservation,
+        ParkingProduct $product,
+        Carbon $startsAt,
+        Carbon $endsAt,
+        int $spots
+    ): ?array {
+        $before = $this->billableCalendarDays($reservation->starts_at, $reservation->ends_at);
+        $after = $this->billableCalendarDays($startsAt, $endsAt);
+        if ($after <= $before) {
+            return null;
+        }
+
+        $oldParking = $this->totalForProduct($product, $reservation->starts_at, $reservation->ends_at, $spots);
+        $newParking = $this->totalForProduct($product, $startsAt, $endsAt, $spots);
+        $extra = (int) round($newParking * 100) - (int) round($oldParking * 100);
+        $total = $reservation->price === null ? null : $this->amountForReservation($reservation) + $extra;
+        if ($total > 9999999999) {
+            throw new \InvalidArgumentException('Il totale della prenotazione supera l’importo massimo consentito.');
+        }
+
+        return [
+            'days_added' => $after - $before,
+            'base' => $reservation->price,
+            'supplement' => $extra / 100,
+            'total' => $total === null ? null : $total / 100,
+        ];
+    }
+
     public function totalForProduct(
         ParkingProduct $product,
         Carbon $startsAt,

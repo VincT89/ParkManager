@@ -144,7 +144,7 @@
                             <td class="pm-mono">{{ $reservation->spots }}</td>
                             <td class="pm-mono">{{ $reservation->passengers_count ?? 1 }}</td>
                             <td class="pm-mono">
-                                {{ $reservation->price ? '€ ' . number_format($reservation->price, 2) : '—' }}
+                                {{ $reservation->price !== null ? number_format((float) $reservation->price, 2, ',', '.').' €' : '—' }}
                             </td>
                             <td>
                                 @php
@@ -161,6 +161,9 @@
                                     <span class="pm-badge {{ $statusColor }}">
                                         {{ $reservation->status->label() }}
                                     </span>
+                                    @if ($reservation->portal_stay)
+                                        <span class="pm-badge amber">Modificata manualmente</span>
+                                    @endif
                                     
                                     @if($platformSlug === 'website')
                                         @if($payment?->status === \App\Enums\PaymentStatus::Paid->value)

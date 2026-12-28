@@ -11,20 +11,24 @@
 
     <x-flash-message />
 
+    @if ($reservation->portal_stay && $reservation->isPortalBooking())
+        @include('reservations.partials.restore-portal-stay')
+    @endif
+
     <div class="pm-card pm-animate" style="max-width:720px">
         <form method="POST" action="{{ route('reservations.update', $reservation) }}" class="pm-form">
             @csrf
             @parkingContext
             @method('PUT')
 
-            <div class="pm-form-group" style="margin-bottom:24px;">
+            <div class="pm-form-group">
                 <label class="pm-label" for="reservation-parking_product_id">Categoria / Tipologia Posto</label>
                 <select id="reservation-parking_product_id" name="parking_product_id" class="pm-select">
                     <option value="">Nessuna categoria</option>
                     @foreach ($products as $product)
                         <option value="{{ $product->id }}"
                             {{ old('parking_product_id', $reservation->parking_product_id) == $product->id ? 'selected' : '' }}>
-                            {{ $product->name }} (€ {{ number_format($product->price, 2) }})
+                            {{ $product->bookingLabel() }}
                         </option>
                     @endforeach
                 </select>
@@ -46,7 +50,7 @@
                     <div class="pm-form-group">
                         <div class="pm-label">Lavaggio prenotato</div>
                         <x-car-wash-label :type="$reservation->car_wash" />
-                        <p class="pm-form-note">Supplemento di {{ number_format($reservation->car_wash_surcharge, 2, ',', '.') }} € incluso nel prezzo.</p>
+                        @include('reservations.partials.wash-price')
                     </div>
                 @endif
 
@@ -113,7 +117,7 @@
                 <div class="pm-form-group">
                     <label class="pm-label" for="reservation-price">Prezzo (€)</label>
                     <input type="number" id="reservation-price" name="price" min="0" step="0.01"
-                           value="{{ old('price', $reservation->price) }}"
+                           value="{{ old('use_extension_price') ? $reservation->price : old('price', $reservation->price) }}"
                            class="pm-input" />
                 </div>
                 <div class="pm-form-group">
@@ -128,6 +132,10 @@
                     </select>
                 </div>
             </div>
+
+            @if ($reservation->isPortalBooking())
+                @include('reservations.partials.extension-quote')
+            @endif
 
             <div class="pm-form-group">
                 <label class="pm-label" for="reservation-notes">Note</label>

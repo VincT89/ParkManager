@@ -12,13 +12,16 @@ use Illuminate\Support\Facades\Cache;
 
 class ReservationService
 {
+    private const STAY_FIELDS = ['starts_at', 'ends_at', 'price'];
+
     private const MANUAL_FIELDS = [
         'customer_name', 'customer_email', 'customer_phone', 'license_plate',
         'flight_reference', 'passengers_count', 'notes',
     ];
 
     public function __construct(
-        private AvailabilityService $availabilityService
+        private AvailabilityService $availabilityService,
+        private PricingService $pricingService = new PricingService(),
     ) {}
 
     private function incomingTimestampOrCurrent(array $data, string $key, mixed $current): mixed
@@ -118,13 +121,11 @@ class ReservationService
         }
     }
 
-    /**
-     * Aggiorna una prenotazione esistente.
-     */
-    public function update(Reservation $reservation, array $data, bool $fromExternal = false): ReservationResult
+    /** Il ripristino usa la stessa transazione e gli stessi controlli di disponibilità di una modifica. */
+    public function update(Reservation $reservation, array $data, bool $fromExternal = false, bool $restorePortalStay = false): ReservationResult
     {
         try {
-            $updatedReservation = DB::transaction(function () use ($reservation, $data, $fromExternal) {
+            $updatedReservation = DB::transaction(function () use ($reservation, $data, $fromExternal, $restorePortalStay) {
                 // Guardia sul prodotto per assicurare appartenga allo stesso parcheggio
                 if (empty($data['parking_product_id']) && empty($reservation->parking_product_id)) {
                     throw new \Exception('Il prodotto parcheggio è obbligatorio per salvare questa prenotazione.');
@@ -157,13 +158,37 @@ class ReservationService
                 }
 
                 $wasOccupyingCapacity = $reservation->occupiesCapacity();
+                if (! $fromExternal && isset($data['stay_version']) && $data['stay_version'] !== $reservation->stayVersion()) {
+                    throw new \RuntimeException('La prenotazione è cambiata. Ricarica la pagina e ricontrolla le date e il prezzo.');
+                }
                 if ($fromExternal) {
-                    $data = array_diff_key($data, array_flip($reservation->manually_edited_fields ?? []));
+                    $data = $this->mergePortalChanges($reservation, $data);
+                } elseif ($restorePortalStay) {
+                    if (! $reservation->isPortalBooking() || ! $reservation->portal_stay) {
+                        throw new \RuntimeException('Non ci sono date o prezzi del portale da ripristinare.');
+                    }
+                    $data = array_intersect_key($reservation->portal_stay, array_flip(self::STAY_FIELDS));
+                    $reservation->portal_stay = null;
+                    $reservation->manually_edited_fields = array_values(array_diff(
+                        $reservation->manually_edited_fields ?? [], self::STAY_FIELDS
+                    ));
                 }
 
                 $startsAt = Carbon::parse($data['starts_at'] ?? $reservation->starts_at);
                 $endsAt = Carbon::parse($data['ends_at'] ?? $reservation->ends_at);
                 $spots = $data['spots'] ?? $reservation->spots;
+                if ($restorePortalStay && $endsAt->lte($startsAt)) {
+                    throw new \RuntimeException('Le date ricevute dal portale non sono valide.');
+                }
+                if (! $fromExternal && ! empty($data['use_extension_price'])) {
+                    /** Ricalcola sotto lock per non applicare una tariffa cambiata dopo la proposta. */
+                    $quote = $this->pricingService->extensionQuote($reservation, $product, $startsAt, $endsAt, $spots);
+                    if (! $reservation->isPortalBooking() || ! isset($quote['total'], $data['price'])
+                        || (int) round($quote['total'] * 100) !== (int) round((float) $data['price'] * 100)) {
+                        throw new \RuntimeException('Il prezzo proposto è cambiato. Controlla il nuovo totale prima di salvare.');
+                    }
+                    $data['price'] = $quote['total'];
+                }
                 $status = $data['status'] ?? $reservation->status->value;
                 $expiresAt = $reservation->expires_at;
                 
@@ -212,6 +237,10 @@ class ReservationService
                     'price'          => array_key_exists('price', $data) ? $data['price'] : $reservation->price,
                     'notes'          => array_key_exists('notes', $data) ? $data['notes'] : $reservation->notes,
                     'raw_data'       => array_key_exists('raw_data', $data) ? $data['raw_data'] : $reservation->raw_data,
+                    ...($fromExternal && array_key_exists('car_wash', $data) ? [
+                        'car_wash' => $data['car_wash'],
+                        'car_wash_surcharge' => $data['car_wash_surcharge'] ?? 0,
+                    ] : []),
                     /** Preserve the classification unless a service choice or a provider value is explicitly supplied. */
                     'is_valet'       => array_key_exists('is_valet', $data) ? $data['is_valet'] : $reservation->is_valet,
                 ]);
@@ -228,9 +257,17 @@ class ReservationService
                     }
                 }
 
-                if (! $fromExternal) {
+                if (! $fromExternal && ! $restorePortalStay) {
                     /** Si ricordano solo i nomi dei campi cambiati, comprese le cancellazioni volontarie dei valori. */
                     $editedFields = array_intersect(array_keys($reservation->getDirty()), self::MANUAL_FIELDS);
+                    if ($reservation->isDirty(self::STAY_FIELDS) && $reservation->isPortalBooking()) {
+                        $editedFields = array_merge($editedFields, array_intersect(array_keys($reservation->getDirty()), self::STAY_FIELDS));
+                        $reservation->portal_stay ??= [
+                            'starts_at' => $reservation->getRawOriginal('starts_at'),
+                            'ends_at' => $reservation->getRawOriginal('ends_at'),
+                            'price' => $reservation->getOriginal('price'),
+                        ];
+                    }
                     $reservation->manually_edited_fields = array_values(array_unique([
                         ...($reservation->manually_edited_fields ?? []), ...$editedFields,
                     ]));
@@ -246,6 +283,35 @@ class ReservationService
         } catch (\Exception $e) {
             return ReservationResult::failed($e->getMessage());
         }
+    }
+
+    /** Mantiene i valori del portale disponibili per il ripristino, senza toccare le correzioni dell’operatore. */
+    private function mergePortalChanges(Reservation $reservation, array $data): array
+    {
+        if (array_key_exists('price', $data) && $data['price'] === null) {
+            unset($data['price']);
+        }
+        if ($reservation->portal_stay) {
+            $stay = $reservation->portal_stay;
+            foreach (['starts_at', 'ends_at'] as $field) {
+                if (isset($data[$field])) {
+                    $stay[$field] = Carbon::parse($data[$field])->toDateTimeString();
+                }
+            }
+            if (isset($data['price'])) {
+                $stay['price'] = number_format((float) $data['price'], 2, '.', '');
+            }
+            $reservation->portal_stay = $stay;
+        }
+
+        $data = array_diff_key($data, array_flip($reservation->manually_edited_fields ?? []));
+        if ($reservation->portal_stay && Carbon::parse($data['starts_at'] ?? $reservation->starts_at)
+            ->gte(Carbon::parse($data['ends_at'] ?? $reservation->ends_at))) {
+            /** Un cambio del solo arrivo o della sola partenza può creare un intervallo impossibile. */
+            unset($data['starts_at'], $data['ends_at']);
+        }
+
+        return $data;
     }
 
     /**

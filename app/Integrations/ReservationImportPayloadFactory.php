@@ -34,6 +34,7 @@ class ReservationImportPayloadFactory
             'flight_reference'   => $dto->flight_reference,
             'raw_data'           => $dto->raw_data,
             'is_valet'           => $dto->is_valet,
+            ...($dto->car_wash?->attributes() ?? []),
         ];
     }
 

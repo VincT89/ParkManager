@@ -109,7 +109,7 @@ class CarWashPricingTest extends TestCase
     {
         $parking = $this->fixtures['parks']['B']['parking'];
         $this->actingAs($this->fixtures['partner'])->withHeader('X-Parking-Context', (string) $parking->id);
-        foreach (CarWashType::cases() as $type) {
+        foreach (CarWashType::bookable() as $type) {
             $field = $type->priceAttribute();
             $data = $this->parkingData($parking, ['name' => 'Prezzo non valido (demo)', $field => $invalid]);
             $this->patch(route('parkings.update', $parking), $data)->assertSessionHasErrors($field);

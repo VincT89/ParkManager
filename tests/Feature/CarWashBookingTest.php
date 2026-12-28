@@ -108,7 +108,7 @@ class CarWashBookingTest extends TestCase
         }
 
         $form = route('public.booking.form', ['parking' => $this->bookingData()['parking']]);
-        foreach (['invalid', 'interior,exterior', ['both']] as $choice) {
+        foreach (['invalid', 'unspecified', 'interior,exterior', ['both']] as $choice) {
             $data = $this->bookingData(['car_wash' => $choice]);
             $this->postJson(route('public.booking.check'), $data)->assertUnprocessable()->assertJsonValidationErrors('car_wash');
             $this->from($form)->post(route('public.booking.store'), $data)->assertRedirect($form)->assertSessionHasErrors('car_wash');
@@ -121,7 +121,7 @@ class CarWashBookingTest extends TestCase
     private function reservation(string $park = 'B', ?CarWashType $wash = null, array $changes = []): Reservation
     {
         $fixture = $this->fixtures['parks'][$park];
-        $surcharge = $wash ? $fixture['parking']->carWashPrice($wash) : 0;
+        $surcharge = in_array($wash, CarWashType::bookable(), true) ? $fixture['parking']->carWashPrice($wash) : 0;
 
         return Reservation::create(array_replace([
             'parking_id' => $fixture['parking']->id,
@@ -149,11 +149,12 @@ class CarWashBookingTest extends TestCase
             route('calendar.day', ['type' => 'exits', 'date' => now()->toDateString()]),
             route('dashboard'),
         ] as $page) {
-            $response = $this->get($page)->assertOk()->assertDontSeeText('Lavaggio riservato gestione A');
+            $response = $this->get($page)->assertOk()->assertDontSeeText('Lavaggio riservato gestione A')
+                ->assertSee('>Lavaggio</span>', false)->assertDontSeeText('Tipologia non indicata dal portale');
             foreach (CarWashType::cases() as $wash) {
                 $response->assertSeeText($wash->label());
             }
-            $this->assertSame(3, substr_count($response->getContent(), 'pm-car-wash-label'));
+            $this->assertSame(count(CarWashType::cases()), substr_count($response->getContent(), 'pm-car-wash-label'));
         }
     }
 

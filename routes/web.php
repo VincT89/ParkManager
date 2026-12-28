@@ -68,6 +68,8 @@ Route::middleware(['auth', 'verified', 'parking.context'])->group(function () {
     Route::post('/reservations/{reservation}/toggle-movement', [ReservationController::class, 'toggleMovement'])->name('reservations.toggle-movement');
     Route::put('/reservations/{reservation}/whatsapp-review-consent', [WhatsAppReviewController::class, 'updateConsent'])->name('reservations.whatsapp-review-consent');
     Route::post('/reservations/{reservation}/mark-paid', [ReservationController::class, 'markPaid'])->name('reservations.mark-paid');
+    Route::post('/reservations/{reservation}/extension-quote', [ReservationController::class, 'extensionQuote'])->name('reservations.extension-quote');
+    Route::put('/reservations/{reservation}/restore-portal-stay', [ReservationController::class, 'restorePortalStay'])->name('reservations.restore-portal-stay');
     Route::resource('reservations', ReservationController::class);
 
     // Blocchi disponibilità

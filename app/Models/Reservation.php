@@ -43,7 +43,7 @@ class Reservation extends Model
         'whatsapp_review_consent',
     ];
 
-    protected $hidden = ['whatsapp_review_consent'];
+    protected $hidden = ['whatsapp_review_consent', 'portal_stay'];
 
     protected function casts(): array
     {
@@ -61,6 +61,7 @@ class Reservation extends Model
             'price'     => 'decimal:2',
             'raw_data'  => 'array',
             'manually_edited_fields' => 'array',
+            'portal_stay' => 'array',
             'is_valet' => 'boolean',
             'car_wash' => CarWashType::class,
             'car_wash_surcharge' => 'decimal:2',
@@ -86,6 +87,19 @@ class Reservation extends Model
     public function parkingProduct(): BelongsTo
     {
         return $this->belongsTo(ParkingProduct::class);
+    }
+
+    public function isPortalBooking(): bool
+    {
+        return in_array($this->parkingListing?->platform?->slug, ['parkos', 'parking-my-car', 'vologio'], true);
+    }
+
+    /** Un semplice riscaricamento senza variazioni non deve invalidare il modulo aperto. */
+    public function stayVersion(): string
+    {
+        return hash('sha256', json_encode($this->only([
+            'parking_product_id', 'starts_at', 'ends_at', 'spots', 'price', 'status', 'portal_stay',
+        ]), JSON_THROW_ON_ERROR));
     }
 
     public function occupiesCapacity(): bool

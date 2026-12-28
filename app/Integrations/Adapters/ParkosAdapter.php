@@ -6,6 +6,7 @@ use App\Integrations\AbstractPlatformAdapter;
 use App\Models\ParkingListing;
 use Carbon\Carbon;
 use App\Integrations\DTO\NormalizedReservation;
+use App\Integrations\Support\PortalCarWash;
 use App\Integrations\Support\FixturePayloadReader;
 use App\Integrations\Support\ParkosClient;
 
@@ -198,7 +199,8 @@ class ParkosAdapter extends AbstractPlatformAdapter
             platform_created_at: $this->parsePlatformDateTime($record, 'created_at'),
             platform_updated_at: $this->parsePlatformDateTime($record, 'updated_at'),
             platform_cancelled_at: $this->parsePlatformDateTime($record, 'cancelled_at'),
-            is_valet: $this->classifyValet($record)
+            is_valet: $this->classifyValet($record),
+            car_wash: PortalCarWash::fromPayload($this->getPlatformSlug(), $record),
         );
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Integrations\DTO;
 
 use Carbon\Carbon;
+use App\Integrations\Support\PortalCarWash;
 
 class NormalizedReservation
 {
@@ -27,6 +28,7 @@ class NormalizedReservation
         public readonly ?Carbon $platform_created_at = null,
         public readonly ?Carbon $platform_updated_at = null,
         public readonly ?Carbon $platform_cancelled_at = null,
-        public readonly ?bool $is_valet = null
+        public readonly ?bool $is_valet = null,
+        public readonly ?PortalCarWash $car_wash = null,
     ) {}
 }

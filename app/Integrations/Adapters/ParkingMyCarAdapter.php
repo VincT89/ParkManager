@@ -4,6 +4,7 @@ namespace App\Integrations\Adapters;
 
 use App\Integrations\AbstractPlatformAdapter;
 use App\Integrations\DTO\NormalizedReservation;
+use App\Integrations\Support\PortalCarWash;
 use App\Integrations\Support\ParkingMyCarClient;
 use App\Models\ParkingListing;
 use Carbon\Carbon;
@@ -283,7 +284,8 @@ class ParkingMyCarAdapter extends AbstractPlatformAdapter
                 'updated_at',
             ]),
             platform_cancelled_at: $platformCancelledAt,
-            is_valet: $this->classifyValet($record)
+            is_valet: $this->classifyValet($record),
+            car_wash: PortalCarWash::fromPayload($this->getPlatformSlug(), $record),
         );
     }
 

@@ -39,7 +39,7 @@ class PublicBookingController extends Controller
             'products' => $products,
             'publicParkingKey' => app(\App\Tenancy\ParkingContext::class)->parking->public_booking_key,
             'valetSurcharge' => PricingService::VALET_SURCHARGE,
-            'carWashTypes' => CarWashType::cases(),
+            'carWashTypes' => CarWashType::bookable(),
         ]);
     }
 
@@ -53,7 +53,7 @@ class PublicBookingController extends Controller
             'departure_time' => ['required', 'date_format:H:i'],
             'spots' => 'integer|min:1|max:10',
             'is_valet' => ['sometimes', 'boolean'],
-            'car_wash' => ['nullable', Rule::enum(CarWashType::class)],
+            'car_wash' => ['nullable', Rule::enum(CarWashType::class)->only(CarWashType::bookable())],
         ], ['is_valet.boolean' => 'Seleziona Parcheggio standard oppure Car valet.']);
 
         $startsAt = Carbon::createFromFormat(
@@ -120,7 +120,7 @@ class PublicBookingController extends Controller
             'flight_reference' => ['nullable', 'string', 'max:20'],
             'passengers_count' => ['required', 'integer', 'min:1', 'max:9'],
             'is_valet' => ['sometimes', 'boolean'],
-            'car_wash' => ['nullable', Rule::enum(CarWashType::class)],
+            'car_wash' => ['nullable', Rule::enum(CarWashType::class)->only(CarWashType::bookable())],
             'whatsapp_review_opt_in' => ['sometimes', 'boolean'],
         ], ['is_valet.boolean' => 'Seleziona Parcheggio standard oppure Car valet.']);
 

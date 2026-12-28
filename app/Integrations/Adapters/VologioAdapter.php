@@ -7,6 +7,7 @@ use App\Models\ParkingListing;
 use Carbon\Carbon;
 use App\Integrations\Support\RooshProviderClient;
 use App\Integrations\DTO\NormalizedReservation;
+use App\Integrations\Support\PortalCarWash;
 use App\Integrations\Support\ValetDetector;
 use App\Models\PlatformProductMapping;
 use Illuminate\Support\Facades\Log;
@@ -211,7 +212,8 @@ class VologioAdapter extends AbstractPlatformAdapter
             status: $mappedStatus,
             flight_reference: $flightReference,
             passengers_count: $this->passengersCount($record),
-            is_valet: $this->classifyValet($record)
+            is_valet: $this->classifyValet($record),
+            car_wash: PortalCarWash::fromPayload($this->getPlatformSlug(), $record),
         );
     }
 }

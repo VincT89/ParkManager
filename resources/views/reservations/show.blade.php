@@ -53,6 +53,9 @@
                         <div class="pm-dot blue"></div>
                         {{ $reservation->parkingListing?->platform?->name ?? 'N/A' }}
                     </div>
+                    @if ($reservation->portal_stay)
+                        <span class="pm-badge amber">Modificata manualmente</span>
+                    @endif
                 </div>
             </div>
             <div>
@@ -123,11 +126,11 @@
             <div>
                 <div class="pm-label">Totale Pratica</div>
                 <div style="font-weight: 700; font-size: 20px; color: var(--pm-green);">
-                    € {{ number_format($reservation->price, 2) }}
+                    {{ $reservation->price !== null ? number_format((float) $reservation->price, 2, ',', '.').' €' : '—' }}
                 </div>
                 @if ($reservation->car_wash)
                     <x-car-wash-label :type="$reservation->car_wash" />
-                    <p class="pm-form-note">Supplemento di {{ number_format($reservation->car_wash_surcharge, 2, ',', '.') }} € incluso nel totale.</p>
+                    @include('reservations.partials.wash-price', ['showTypeNote' => $reservation->car_wash === \App\Enums\CarWashType::Unspecified])
                 @endif
             </div>
         </div>

@@ -67,6 +67,14 @@ Le correzioni manuali a nominativo, email, telefono, targa, riferimento volo, nu
 
 La modifica dei dati anagrafici può essere salvata anche quando la disponibilità è insufficiente. Cambiamenti a categoria, date o posti di una prenotazione attiva e riattivazioni richiedono la verifica della disponibilità. Questa correzione richiede la migrazione `2026_11_07_000001_add_manually_edited_fields_to_reservations`. Le correzioni già sovrascritte prima dell'aggiornamento devono essere reinserite e salvate.
 
+### Prolungamenti e sincronizzazione dei portali
+
+Per Parkos, ParkingMyCar e Vologio/Roosh, la migrazione `2026_12_05_000001_add_portal_stay_to_reservations` consente di conservare gli ultimi dati della sosta ricevuti dal portale. Da quel momento, quando si salvano modifiche ad arrivo, partenza o prezzo, le sincronizzazioni rispettano i singoli campi corretti. Se una nuova data del portale renderebbe la partenza precedente o uguale all'arrivo corretto, il gestionale conserva il periodo valido. Il pulsante **Ripristina dati portale** mostra le ultime date e il prezzo prima della conferma. Il ripristino ricontrolla i posti disponibili e mantiene le correzioni anagrafiche.
+
+Quando la durata aumenta, il gestionale calcola il supplemento dalla differenza fra i costi della nuova e della vecchia durata, usando per entrambe la tariffa corrente della categoria selezionata e il numero di posti del modulo. Si contano i giorni di calendario, incluse le date di arrivo e partenza. Minimo e massimo si applicano alla sosta per posto. La differenza si aggiunge al totale salvato, senza ricalcolare gli extra o perdere sconti già applicati. Se cambiano anche posti o categoria, verificare manualmente il prezzo dei giorni già prenotati.
+
+Premere **Usa** per riportare la proposta nel campo prezzo oppure digitare il totale concordato. **Salva modifiche** conferma l'importo nel gestionale. Se il portale non ha comunicato un totale, appare solo il supplemento. La modifica non invia addebiti o variazioni al portale.
+
 ### Regole tariffarie della sosta
 
 Da **Parcheggi > Modifica > Categorie e tariffe**, il pulsante **Modifica** accanto al prezzo apre le impostazioni della sola categoria scelta. Le altre impostazioni tariffarie rimangono chiuse. L’amministratore sceglie **Uguale ogni giorno** oppure **Cambia dopo alcuni giorni** e conferma con **Salva modifiche**; **Chiudi** torna alla tabella. Per la tariffa variabile basta inserire prezzo iniziale, per quanti giorni vale e prezzo dei giorni successivi. La sezione facoltativa **Altri periodi di prezzo** permette di aggiungere periodi intermedi. Gli intervalli vengono ricavati automaticamente: partono dal giorno 1, sono consecutivi e l’ultimo vale per tutti i giorni successivi. Ad esempio, primi 2 giorni a 15 euro al giorno e giorni successivi a 5 euro producono 15, 30, 35, 40 e 55 euro rispettivamente per 1, 2, 3, 4 e 7 giorni. I limiti minimo e massimo si aprono dalla sezione facoltativa **Limiti di prezzo** e rimangono visibili quando sono impostati.
@@ -84,6 +92,17 @@ Il riepilogo di pagamento e la conferma mostrano il lavaggio incluso nel totale.
 L’aggiornamento richiede la migrazione `2026_11_25_000001_add_car_wash_to_reservations`. La migrazione inizializza le prenotazioni esistenti con lavaggio assente e supplemento pari a zero.
 
 La configurazione per parcheggio richiede anche `2026_11_26_000001_add_car_wash_prices_to_parkings`, che inizializza i tre prezzi a 10, 10 e 20 euro e conserva i dati delle prenotazioni esistenti. Sono ammessi importi da 0 a 99.999.999,99 euro con al massimo due decimali.
+
+### Lavaggi nelle prenotazioni importate
+
+La sincronizzazione cerca il lavaggio negli extra di Parkos (`products`), ParkingMyCar (`add_services`) e Vologio/Roosh (`options`). La descrizione del servizio determina il tipo. Se manca il tipo, le tabelle mostrano solo **Lavaggio** e il filtro **Con lavaggio** include la prenotazione. Solo nel dettaglio compare la nota «Tipologia non indicata dal portale». Le note libere del cliente vengono ignorate. Un elenco di extra assente o illeggibile conserva la scelta precedente, un elenco esplicitamente vuoto la rimuove. Il prezzo indicato per il lavaggio è informativo e non viene aggiunto al totale del portale.
+
+Per recuperare i lavaggi già presenti nei dati originali, sostituire `ID_PARCHEGGIO` con l'identificativo del parcheggio ed eseguire prima la simulazione. Il secondo comando aggiorna solo le prenotazioni senza lavaggio e senza supplemento. Entrambi lavorano sui dati salvati, senza contattare i portali.
+
+```sh
+php artisan reservations:backfill-car-wash ID_PARCHEGGIO --dry-run
+php artisan reservations:backfill-car-wash ID_PARCHEGGIO
+```
 
 ### Filtro delle prenotazioni valet
 

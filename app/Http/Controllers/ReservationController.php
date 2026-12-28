@@ -6,6 +6,9 @@ use App\Models\Reservation;
 use App\Models\ParkingListing;
 use App\Models\Platform;
 use App\Services\ReservationService;
+use App\Services\PricingService;
+use App\Models\ParkingProduct;
+use Carbon\Carbon;
 use App\Services\AvailabilityService;
 use App\Services\WhatsAppReviewService;
 use App\Enums\ReservationStatus;
@@ -181,19 +184,51 @@ class ReservationController extends Controller
 
     public function edit(Reservation $reservation)
     {
-        $listings = ParkingListing::with('platform')
-            ->active()
-            ->get();
+        $reservation->load('parkingListing.platform');
         $statuses = ReservationStatus::cases();
-        $products = \App\Models\ParkingProduct::active()
-            ->get();
+        $products = ParkingProduct::active()->get();
 
-        return view('reservations.edit', compact(
-            'reservation',
-            'listings',
-            'statuses',
-            'products'
-        ));
+        return view('reservations.edit', compact('reservation', 'statuses', 'products'));
+    }
+
+    public function extensionQuote(Request $request, Reservation $reservation, PricingService $pricing)
+    {
+        abort_unless($reservation->isPortalBooking(), 404);
+        $data = $request->validate([
+            'parking_product_id' => ['required', 'integer'],
+            'starts_at' => ['required', 'date_format:Y-m-d\TH:i', 'before:ends_at'],
+            'ends_at' => ['required', 'date_format:Y-m-d\TH:i', 'after:starts_at'],
+            'spots' => ['required', 'integer', 'min:1', 'max:2147483647'],
+            'stay_version' => ['required', 'string', 'size:64'],
+        ]);
+        if ($data['stay_version'] !== $reservation->stayVersion()) {
+            return response()->json(['message' => 'La prenotazione è cambiata. Ricarica la pagina.'], 409);
+        }
+        $product = ParkingProduct::active()->where('parking_id', $reservation->parking_id)
+            ->findOrFail($data['parking_product_id']);
+
+        try {
+            $quote = $pricing->extensionQuote(
+                $reservation, $product, Carbon::parse($data['starts_at']), Carbon::parse($data['ends_at']), $data['spots']
+            );
+        } catch (\InvalidArgumentException $exception) {
+            return response()->json(['message' => $exception->getMessage()], 422);
+        }
+
+        return response()->json(['quote' => $quote]);
+    }
+
+    public function restorePortalStay(Request $request, Reservation $reservation)
+    {
+        abort_unless($reservation->isPortalBooking(), 404);
+        $data = $request->validate(['stay_version' => ['required', 'string', 'size:64']]);
+        $result = $this->reservationService->update($reservation, $data, restorePortalStay: true);
+        if (! $result->success) {
+            return back()->withErrors(['availability' => $result->error]);
+        }
+
+        return redirect()->route('reservations.edit', $reservation)
+            ->with('success', 'Date e prezzo ripristinati. Seguiranno di nuovo gli aggiornamenti del portale.');
     }
 
     public function update(Request $request, Reservation $reservation)
@@ -210,7 +245,9 @@ class ReservationController extends Controller
             'spots'          => ['required', 'integer', 'min:1'],
             'passengers_count' => ['required', 'integer', 'min:1', 'max:9'],
             'status'         => ['required', \Illuminate\Validation\Rule::enum(ReservationStatus::class)],
-            'price'          => ['nullable', 'numeric', 'min:0'],
+            'price'          => ['nullable', 'numeric', 'min:0', 'max:99999999.99'],
+            'stay_version'   => ['sometimes', 'string', 'size:64'],
+            'use_extension_price' => ['sometimes', 'boolean'],
             'notes'          => ['nullable', 'string'],
             'is_valet'       => ['sometimes', 'nullable', 'boolean'],
         ], ['is_valet.boolean' => 'Seleziona Parcheggio standard oppure Car valet.']);

@@ -4,7 +4,7 @@
     <legend>Prezzi del lavaggio</legend>
     <p id="car-wash-settings-help" class="pm-form-note">Importi in euro, applicati una sola volta per prenotazione. I nuovi prezzi valgono per le prenotazioni successive; quelle già registrate conservano l’importo originale.</p>
     <div class="pm-settings-grid">
-        @foreach (\App\Enums\CarWashType::cases() as $type)
+        @foreach (\App\Enums\CarWashType::bookable() as $type)
             @php($attribute = $type->priceAttribute())
             <div class="pm-form-group">
                 <label class="pm-label" for="{{ $attribute }}">{{ $type->label() }} (€)</label>

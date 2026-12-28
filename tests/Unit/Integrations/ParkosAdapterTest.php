@@ -4,6 +4,7 @@ namespace Tests\Unit\Integrations;
 
 use Tests\TestCase;
 use App\Integrations\Adapters\ParkosAdapter;
+use App\Integrations\Support\FixturePayloadReader;
 use App\Models\ParkingListing;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Config;
@@ -67,20 +68,14 @@ class ParkosAdapterTest extends TestCase
 
     public function test_throws_exception_on_bad_shape()
     {
-        Config::set('services.parkos.fixture_file', 'bad_shape.json');
-        
-        file_put_contents(base_path('tests/Fixtures/Integrations/Parkos/bad_shape.json'), json_encode([
-            "reservations" => [] // missing 'data'
-        ]));
+        $reader = $this->createStub(FixturePayloadReader::class);
+        $reader->method('loadFixture')->willReturn(['reservations' => []]);
+        $this->app->instance(FixturePayloadReader::class, $reader);
 
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('Invalid shape: missing or invalid "data" key.');
         
-        try {
-            $this->adapter->fetchReservations($this->listing, Carbon::today(), Carbon::tomorrow());
-        } finally {
-            @unlink(base_path('tests/Fixtures/Integrations/Parkos/bad_shape.json'));
-        }
+        app(ParkosAdapter::class)->fetchReservations($this->listing, Carbon::today(), Carbon::tomorrow());
     }
 
     public function test_throws_exception_if_fixture_file_missing()
