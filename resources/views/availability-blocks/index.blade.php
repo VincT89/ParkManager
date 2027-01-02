@@ -2,7 +2,7 @@
     <x-slot name="header">
         <div>
             <div class="pm-page-title">Blocchi disponibilità</div>
-            <div class="pm-page-subtitle">chiusure, manutenzioni e blocchi manuali</div>
+            <div class="pm-page-subtitle">Periodi e posti bloccati</div>
         </div>
         <a href="{{ route('availability-blocks.create') }}" class="pm-btn pm-btn-primary">
             Nuovo blocco
@@ -11,16 +11,14 @@
 
     <x-flash-message />
 
-    <div class="pm-card pm-animate">
-        <div class="pm-table-wrapper">
+    <div class="pm-card pm-animate pm-block-list">
+        <div class="pm-table-wrapper" tabindex="0" role="region" aria-label="Blocchi di disponibilità">
             <table class="pm-table">
                 <thead>
                     <tr>
-                        <th>Tipo</th>
-                        <th>Parcheggio</th>
-                        <th>Canale</th>
-                        <th>Dal</th>
-                        <th>Al</th>
+                        <th>Tipo di blocco</th>
+                        <th>Inizio</th>
+                        <th>Fine</th>
                         <th>Posti</th>
                         <th>Motivo</th>
                         <th>Creato da</th>
@@ -29,41 +27,50 @@
                 </thead>
                 <tbody>
                     @forelse ($blocks as $block)
+                        @php
+                            $full = $block->type === \App\Enums\BlockType::SoldOut;
+                            $partial = $block->type === \App\Enums\BlockType::Partial;
+                            $ended = $block->ends_at->isPast();
+                            $color = $ended ? 'gray' : ($full ? 'red' : ($partial ? 'amber' : 'gray'));
+                        @endphp
                         <tr>
                             <td>
-                                <span class="pm-badge gray">{{ $block->type->label() }}</span>
+                                <span class="pm-badge {{ $color }}">{{ $block->type->label() }}</span>
+                                <div class="pm-block-detail">
+                                    {{ $full || $partial ? 'Sito web' : ($block->parkingListing?->platform?->name ?? 'Tutti i canali') }}
+                                    @if ($ended) · Terminato @endif
+                                </div>
                             </td>
-                            <td class="pm-td-main">{{ $block->parking->name }}</td>
-                            <td>
-                                <span class="pm-text-muted" style="font-size:13px">
-                                    {{ $block->parkingListing?->platform->name ?? 'Tutti i canali' }}
-                                </span>
+                            @foreach (['Inizio' => $block->starts_at, 'Fine' => $block->ends_at] as $label => $date)
+                                <td data-label="{{ $label }}">
+                                    {{ $date->format('d/m/Y') }}
+                                    <div class="pm-block-detail">{{ $date->format('H:i') }}</div>
+                                </td>
+                            @endforeach
+                            <td class="pm-block-spots" data-label="Posti">
+                                <strong>{{ $full ? 'Tutti' : number_format($block->spots, 0, ',', '.') }}</strong>
+                                @if ($block->parkingProduct)
+                                    <div class="pm-block-detail">{{ $block->parkingProduct->name }}</div>
+                                @endif
                             </td>
-                            <td class="pm-mono">{{ $block->starts_at->format('d-m-Y H:i') }}</td>
-                            <td class="pm-mono">{{ $block->ends_at->format('d-m-Y H:i') }}</td>
-                            <td class="pm-mono">{{ $block->spots }}</td>
-                            <td class="pm-text-muted" style="font-size:13px">
-                                {{ $block->reason ?? '—' }}
-                            </td>
-                            <td class="pm-text-muted" style="font-size:13px">
-                                {{ $block->createdBy->name }}
-                            </td>
+                            <td class="pm-block-reason" data-label="Motivo">{{ $block->reason ?? '—' }}</td>
+                            <td data-label="Creato da">{{ $block->createdBy?->name ?? '—' }}</td>
                             <td>
                                 <form method="POST"
                                       action="{{ route('availability-blocks.destroy', $block) }}"
-                                      onsubmit="return confirm('Eliminare il blocco?')">
+                                      onsubmit="return confirm('Rimuovere il blocco e aggiornare la disponibilità?')">
                                     @csrf
-            @parkingContext
+                                    @parkingContext
                                     @method('DELETE')
                                     <button type="submit" class="pm-btn pm-btn-danger pm-btn-sm">
-                                        Elimina
+                                        Rimuovi
                                     </button>
                                 </form>
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="9" style="text-align:center;padding:32px 0;color:var(--pm-text-muted)">
+                            <td colspan="7" style="text-align:center;padding:32px 0;color:var(--pm-text-muted)">
                                 Nessun blocco presente.
                             </td>
                         </tr>

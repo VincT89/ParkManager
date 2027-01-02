@@ -12,6 +12,7 @@ class AvailabilityBlock extends Model
 
     protected $fillable = [
         'parking_id',
+        'parking_product_id',
         'parking_listing_id',
         'type',
         'starts_at',
@@ -41,6 +42,11 @@ class AvailabilityBlock extends Model
     public function parkingListing(): BelongsTo
     {
         return $this->belongsTo(ParkingListing::class);
+    }
+
+    public function parkingProduct(): BelongsTo
+    {
+        return $this->belongsTo(ParkingProduct::class);
     }
 
     public function createdBy(): BelongsTo

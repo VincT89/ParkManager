@@ -130,7 +130,7 @@ Le ricerche Roosh per codice servizio vengono eseguite separatamente, mantenendo
 | Modalità nell'interfaccia | Valore interno | Comportamento |
 | --- | --- | --- |
 | Posti condivisi tra le categorie | `shared` | Le categorie utilizzano la capienza fisica totale del parcheggio, rispettando anche i propri limiti. La disponibilità è il minimo fra disponibilità della categoria e disponibilità globale. |
-| Posti separati per categoria | `per_product` | Ogni categoria ha disponibilità indipendente. Blocchi e allocazioni globali non sono consentiti; le allocazioni devono riferirsi alla categoria. |
+| Posti separati per categoria | `per_product` | Ogni categoria ha disponibilità indipendente. Le allocazioni e i blocchi parziali riguardano una categoria. «Parcheggio esaurito» vale per tutte. |
 
 La disponibilità considera prenotazioni confermate o modificate, prenotazioni in attesa non scadute e le riserve di capacità applicabili. Le categorie inattive non sono prenotabili.
 
@@ -140,9 +140,22 @@ Due intervalli si sovrappongono quando:
 inizio_esistente < fine_richiesta e fine_esistente > inizio_richiesta
 ```
 
-`ReservationService` verifica nuovamente la disponibilità dentro una transazione. In modalità `shared` acquisisce il lock sul parcheggio e poi sulla categoria; in modalità `per_product` sulla categoria.
+`ReservationService` verifica nuovamente la disponibilità dentro una transazione. Per le nuove prenotazioni online e in modalità `shared` acquisisce il lock sul parcheggio e poi sulla categoria. Per le altre operazioni in modalità `per_product` blocca la categoria.
 
 La disattivazione delle anagrafiche, dei blocchi e delle allocazioni usa `is_active`. Le prenotazioni hanno invece un proprio `status`: non usano `is_active` per determinarne lo stato.
+
+### Blocchi del sito di prenotazione
+
+In **Blocchi → Nuovo blocco** indica inizio e fine. Il motivo è facoltativo e resta nel gestionale.
+
+- **Parcheggio esaurito** impedisce nuove prenotazioni sul sito per tutte le categorie, anche se la sosta si sovrappone solo in parte al blocco. Non serve indicare la capienza.
+- **Blocco parziale** sottrae i posti indicati dalla capienza condivisa o dalla categoria selezionata. I blocchi parziali si sommano solo quando sono contemporanei. Restano validi i limiti ordinari di capienza.
+
+Il sito verifica il periodo al preventivo e al salvataggio. Una sosta può terminare all’inizio di un blocco o iniziare alla sua fine. Il comando **Rimuovi** disattiva il blocco prima della scadenza.
+
+I nuovi blocchi riguardano solo il sito. Le prenotazioni già registrate, comprese quelle in attesa di pagamento entro la scadenza, e le importazioni dai portali mantengono le regole esistenti. Per fermare le vendite sui portali occorre intervenire sui rispettivi canali.
+
+I blocchi precedenti conservano la quantità e il canale impostati. Per sostituire una vecchia «Chiusura» di un solo posto, crea prima «Parcheggio esaurito» per il periodo desiderato e poi rimuovi il vecchio blocco.
 
 ## Prenotazioni pubbliche e pagamenti
 

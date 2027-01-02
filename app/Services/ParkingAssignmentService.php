@@ -29,6 +29,7 @@ class ParkingAssignmentService
     ): array {
         // Recupera i parcheggi attivi ordinati (deterministico per id)
         $parkings = Parking::active()->orderBy('id', 'asc')->get();
+        $reason = 'Nessun parcheggio disponibile per le date e il prodotto richiesti.';
 
         foreach ($parkings as $parking) {
             // Cerca il prodotto logico corrispondente in questo parcheggio
@@ -38,13 +39,17 @@ class ParkingAssignmentService
                 continue; // Questo parcheggio non offre questo prodotto o è inattivo
             }
 
-            // Verifica la disponibilità effettiva tramite AvailabilityService
-            $availability = $this->availabilityService->checkProductCapacityExcluding(
+            $product->setRelation('parking', $parking);
+            $availability = $this->availabilityService->checkProductCapacity(
                 $product,
                 $startsAt,
                 $endsAt,
                 $spots
             );
+
+            if (! $availability->available && $parkings->count() === 1) {
+                $reason = $availability->reason;
+            }
 
             if ($availability->available) {
                 // Calcola il prezzo base usando PricingService
@@ -72,6 +77,6 @@ class ParkingAssignmentService
             }
         }
 
-        throw new Exception('Nessun parcheggio disponibile per le date e il prodotto richiesti.');
+        throw new Exception($reason);
     }
 }

@@ -33,7 +33,7 @@ class ReservationService
                 : $current;
     }
 
-    public function create(ParkingListing $listing, array $data): ReservationResult
+    public function create(ParkingListing $listing, array $data, bool $publicBooking = false): ReservationResult
     {
         $startsAt = Carbon::parse($data['starts_at']);
         $endsAt   = Carbon::parse($data['ends_at']);
@@ -41,7 +41,7 @@ class ReservationService
 
         try {
             // Avvolgiamo in transazione con pessimistic lock come richiesto
-            $reservation = DB::transaction(function () use ($listing, $data, $startsAt, $endsAt, $spots) {
+            $reservation = DB::transaction(function () use ($listing, $data, $startsAt, $endsAt, $spots, $publicBooking) {
 
                 // Guardia sul prodotto per assicurare appartenga allo stesso parcheggio
                 if (empty($data['parking_product_id'])) {
@@ -50,8 +50,8 @@ class ReservationService
 
                 // Lock Order: Parking -> ParkingProduct (to prevent deadlocks)
                 $parking = \App\Models\Parking::findOrFail($listing->parking_id);
-                if ($parking->capacity_mode === 'shared') {
-                    \App\Models\Parking::whereKey($parking->id)->lockForUpdate()->firstOrFail();
+                if ($publicBooking || $parking->capacity_mode === 'shared') {
+                    $parking = \App\Models\Parking::whereKey($parking->id)->lockForUpdate()->firstOrFail();
                 }
 
                 $product = \App\Models\ParkingProduct::whereKey($data['parking_product_id'])->lockForUpdate()->first();
@@ -65,12 +65,13 @@ class ReservationService
                     throw new \Exception('Il prodotto selezionato NON appartiene al parcheggio del listing selezionato.');
                 }
 
-                // 1a Controlla disponibilità per PRODOTTO
+                $product->setRelation('parking', $parking);
                 $availability = $this->availabilityService->checkProductCapacity(
                     $product,
                     $startsAt,
                     $endsAt,
-                    $spots
+                    $spots,
+                    internalListingId: $publicBooking ? null : $listing->id,
                 );
 
                 if (! $availability->available) {
@@ -250,7 +251,8 @@ class ReservationService
                     && (! $wasOccupyingCapacity || $reservation->isDirty(['parking_product_id', 'starts_at', 'ends_at', 'spots']));
                 if ($requiresCapacityCheck) {
                     $availability = $this->availabilityService->checkProductCapacityExcluding(
-                        $product, $startsAt, $endsAt, $spots, $reservation->id
+                        $product, $startsAt, $endsAt, $spots, $reservation->id,
+                        internalListingId: $reservation->parking_listing_id,
                     );
                     if (! $availability->available) {
                         throw new \Exception($availability->reason);

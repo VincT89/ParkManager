@@ -202,7 +202,7 @@ class PublicBookingController extends Controller
             ]
         ];
 
-        $result = $reservationService->create($listing, $data);
+        $result = $reservationService->create($listing, $data, publicBooking: true);
 
         if (!$result->success) {
             return back()->withInput()->with('error', $result->error);

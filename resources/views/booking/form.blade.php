@@ -2,7 +2,7 @@
 
 @section('content')
     @if(session('error'))
-        <div style="background: #fef2f2; color: #991b1b; padding: 12px; border-radius: 8px; margin-bottom: 24px; font-weight: 500;">
+        <div id="booking-error" class="pm-avail-no" role="alert">
             {{ session('error') }}
         </div>
     @endif
@@ -34,7 +34,7 @@
             <h2 class="pm-card-title">Inserisci i Dati della Prenotazione</h2>
         </div>
 
-        <div style="padding: 24px;">
+        <div class="pm-booking-form-body">
             <form id="booking-form" action="{{ route('public.booking.store') }}" method="POST">
                 @csrf
             <input type="hidden" name="parking" value="{{ $publicParkingKey }}">
@@ -127,7 +127,7 @@
                         <button type="button" id="btn-check" class="pm-btn pm-btn-secondary">Controlla</button>
                     </div>
 
-                    <div id="availability-result" style="display: none; padding: 16px; border-radius: 8px; margin-bottom: 24px;"></div>
+                    <div id="availability-result" role="status" aria-live="polite" style="display: none;"></div>
 
                     <div id="customer-details" style="display: none; border-top: 1px solid var(--pm-border); padding-top: 24px;">
                         <h3 style="font-size: 16px; font-weight: 600; margin-top: 0; margin-bottom: 16px;">I tuoi dati</h3>
@@ -194,7 +194,35 @@
         updateProductPricing();
         const quoteValues = () => Object.fromEntries(quoteFields.map(id => [id, document.getElementById(id).value]));
 
+        const showBookingNotice = (message, changeDates = false) => {
+            const result = document.getElementById('availability-result');
+            result.className = 'pm-avail-no';
+            result.style.display = 'block';
+            result.innerHTML = `
+                <div class="pm-booking-notice">
+                    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                        <circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 4h.01"/>
+                    </svg>
+                    <p></p>
+                </div>
+            `;
+            result.querySelector('p').textContent = message;
+            if (changeDates) {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.textContent = 'Cambia date';
+                button.addEventListener('click', () => {
+                    document.getElementById('arrival_date').focus();
+                    document.querySelector('.pm-booking-dates').scrollIntoView({ block: 'center' });
+                });
+                result.firstElementChild.append(button);
+            }
+            document.getElementById('customer-details').style.display = 'none';
+            result.scrollIntoView({ block: 'nearest' });
+        };
+
         document.getElementById('btn-check').addEventListener('click', async function() {
+            document.getElementById('booking-error')?.remove();
             const btn = this;
             const resultBox = document.getElementById('availability-result');
             const customerForm = document.getElementById('customer-details');
@@ -226,14 +254,9 @@
                 if (!response.ok) {
                     let errMsg = data.message || 'Si è verificato un errore.';
                     if (response.status === 422 && data.errors) {
-                        errMsg = Object.values(data.errors).flat().join('<br>');
+                        errMsg = Object.values(data.errors).flat().join('\n');
                     }
-                    resultBox.className = 'pm-avail-no';
-                    resultBox.innerHTML = `
-                        <div style="font-weight: 600; margin-bottom: 4px; color: #991b1b;">✗ Attenzione</div>
-                        <div style="font-size: 14px; color: #991b1b;">${errMsg}</div>
-                    `;
-                    customerForm.style.display = 'none';
+                    showBookingNotice(errMsg);
                     return;
                 }
                 
@@ -258,25 +281,19 @@
                     `;
                     customerForm.style.display = 'block';
                 } else {
-                    resultBox.className = 'pm-avail-no';
-                    resultBox.innerHTML = `
-                        <div style="font-weight: 600; margin-bottom: 4px;">✗ Non Disponibile</div>
-                        <div style="font-size: 14px;">${data.reason || 'Siamo spiacenti, i posti richiesti non sono disponibili.'}</div>
-                    `;
-                    customerForm.style.display = 'none';
+                    showBookingNotice(data.reason || 'I posti richiesti non sono disponibili.', true);
                 }
             } catch (error) {
-                console.error(error);
-                alert('Errore di connessione. Riprova più tardi.');
+                showBookingNotice('Errore di connessione. Riprova più tardi.');
             } finally {
                 btn.disabled = false;
                 btn.textContent = 'Controlla';
             }
         });
 
-        // Hide customer form if inputs change
         quoteFields.forEach(id => {
             document.getElementById(id)?.addEventListener('change', () => {
+                document.getElementById('booking-error')?.remove();
                 document.getElementById('availability-result').style.display = 'none';
                 document.getElementById('customer-details').style.display = 'none';
             });
